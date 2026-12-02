@@ -865,7 +865,19 @@ function downloadExpenseReport(){
   if(typeF)parts.push(typeF);
   if(dateFrom||dateTo)parts.push(`${dateFrom||'start'}_to_${dateTo||'end'}`);
   const suffix=parts.length?parts.join('_'):(S.month||'all');
-  XLSX.writeFile(wb,`expense-report_${suffix}.xlsx`);
+  const filename=`expense-report_${suffix}.xlsx`;
+  try{
+    const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+    const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    if(window.navigator&&window.navigator.msSaveOrOpenBlob){window.navigator.msSaveOrOpenBlob(blob,filename);return;}
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=filename;a.style.display='none';
+    document.body.appendChild(a);a.click();
+    setTimeout(()=>{document.body.removeChild(a);URL.revokeObjectURL(url);},1500);
+  }catch(err){
+    alert('Could not create the Excel file: '+(err&&err.message?err.message:err));
+  }
 }
 
 /* ── MONTHLY VIEW ──────────────────────────────────────── */
@@ -1131,7 +1143,8 @@ function renderMtdYtd(){
     const budget=keys.reduce((a,m)=>a+totalBudget(m),0);
     const spent=keys.reduce((a,m)=>a+totalSpent(m),0);
     const variance=budget-spent;
-    return{income,budget,spent,variance,pct:budget?variance/budget*100:0};
+    const savings=income-spent;
+    return{income,budget,spent,variance,pct:budget?variance/budget*100:0,savings,savPct:income?savings/income*100:0};
   };
   const mtd=calc([S.month]),ytd=calc(ytdKeys);
   const vcls=v=>v>=0?'green':'red';
@@ -1144,6 +1157,8 @@ function renderMtdYtd(){
     <tr><td>Total Spent</td><td style="text-align:right;" class="amber">${fmt(mtd.spent)}</td><td style="text-align:right;" class="amber">${fmt(ytd.spent)}</td></tr>
     <tr><td>Variance (₹)</td><td style="text-align:right;">${va(mtd)}</td><td style="text-align:right;">${va(ytd)}</td></tr>
     <tr><td>Variance (%)</td><td style="text-align:right;">${vp(mtd)}</td><td style="text-align:right;">${vp(ytd)}</td></tr>
+    <tr><td>Total Savings (₹)</td><td style="text-align:right;"><span class="${vcls(mtd.savings)}" style="font-weight:700;">${mtd.savings>=0?'':'-'}${fmt(Math.abs(mtd.savings))}</span></td><td style="text-align:right;"><span class="${vcls(ytd.savings)}" style="font-weight:700;">${ytd.savings>=0?'':'-'}${fmt(Math.abs(ytd.savings))}</span></td></tr>
+    <tr><td>Savings (% of income)</td><td style="text-align:right;"><span class="${vcls(mtd.savings)}" style="font-weight:700;">${mtd.income?mtd.savPct.toFixed(1)+'%':'—'}</span></td><td style="text-align:right;"><span class="${vcls(ytd.savings)}" style="font-weight:700;">${ytd.income?ytd.savPct.toFixed(1)+'%':'—'}</span></td></tr>
   </tbody>`;
 }
 function renderDashboard(){renderMetrics();renderMtdYtd();renderDonut();renderBVA();renderProgress();renderSummaryTables();}
